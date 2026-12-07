@@ -106,6 +106,12 @@ export function domainDocument(document) {
   const result = {};
   const translations = { ...document.translations };
   for (const [field, value] of Object.entries(document)) {
+    // Attribute names and values are a paired multilingual structure, not
+    // standalone domain name fields. Keep both maps intact at every depth.
+    if (field === 'key_attributes') {
+      result[field] = value;
+      continue;
+    }
     if (
       (languageMap(value) || (object(value) && Object.keys(value).length === 0)) &&
       [
