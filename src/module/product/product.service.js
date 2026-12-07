@@ -89,7 +89,7 @@ export const createProductService = async (data, requester, { duplicate = false 
     ? process.env.PRODUCT_STATUS.split(',').map((s) => s.toLowerCase())
     : ['active', 'inactive'];
   const valid_visibility = process.env.VISIBILITY
-    ? process.env.VISIBILITY.split(',').map((s) => s.toLowerCase())
+    ? process.env.VISIBILITY.split(',').map((s) => s.trim().toLowerCase())
     : ['public', 'private'];
   const valid_dimension_units = process.env.DIMENSION_UNITS
     ? process.env.DIMENSION_UNITS.split(',')
@@ -304,7 +304,7 @@ export const createProductService = async (data, requester, { duplicate = false 
   if (
     !data.visibility ||
     typeof data.visibility !== 'string' ||
-    !valid_visibility.includes(data.visibility.toLowerCase())
+    !valid_visibility.includes(data.visibility.trim().toLowerCase())
   )
     throw new Error(`Visibility must be ${valid_visibility}`, { cause: { code: 400 } });
 
@@ -400,7 +400,7 @@ export const createProductService = async (data, requester, { duplicate = false 
     stock: data.stock,
     stock_status: data.stock > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
     status: duplicate ? 'INACTIVE' : 'ACTIVE',
-    visibility: duplicate ? 'PRIVATE' : data.visibility.toUpperCase(),
+    visibility: duplicate ? 'PRIVATE' : data.visibility.trim().toUpperCase(),
     warranty: data.warranty,
     brand: data.brand.trim(),
     tags: data.tags || [],
@@ -1132,7 +1132,7 @@ export const updateProductService = async (id, data, requester) => {
     ? process.env.PRODUCT_STATUS.split(',').map((s) => s.toLowerCase())
     : ['active', 'inactive'];
   const valid_visibility = process.env.VISIBILITY
-    ? process.env.VISIBILITY.split(',').map((s) => s.toLowerCase())
+    ? process.env.VISIBILITY.split(',').map((s) => s.trim().toLowerCase())
     : ['public', 'private'];
   const valid_dimension_units = process.env.DIMENSION_UNITS
     ? process.env.DIMENSION_UNITS.split(',')
@@ -1335,7 +1335,7 @@ export const updateProductService = async (id, data, requester) => {
   if (
     data.visibility !== undefined &&
     (typeof data.visibility !== 'string' ||
-      !valid_visibility.includes(data.visibility.toLowerCase()))
+      !valid_visibility.includes(data.visibility.trim().toLowerCase()))
   )
     throw new Error(`Visibility must be ${valid_visibility}`, { cause: { code: 400 } });
 
@@ -1451,7 +1451,7 @@ export const updateProductService = async (id, data, requester) => {
     stock_status:
       data.stock_status !== undefined ? data.stock_status.toUpperCase() : product.stock_status,
     status: data.status !== undefined ? data.status.toLowerCase() : product.status,
-    visibility: data.visibility !== undefined ? data.visibility.toLowerCase() : product.visibility,
+    visibility: data.visibility !== undefined ? data.visibility.trim().toUpperCase() : product.visibility?.trim().toUpperCase(),
     warranty: data.warranty !== undefined ? data.warranty : product.warranty,
     brand: data.brand !== undefined ? data.brand.trim() : product.brand,
     tags: data.tags !== undefined ? data.tags : product.tags,
