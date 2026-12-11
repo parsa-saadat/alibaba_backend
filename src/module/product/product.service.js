@@ -1,3 +1,5 @@
+import { normalizeAdvertiser } from './advertiser.core.js';
+import { normalizeWarranty, hasWarranty } from './warranty.core.js';
 import { validateAttributes } from './attributes.core.js';
 import { panelSearch } from '../../utils/helpers/panel-search.helper.js';
 import { statsActor } from '../../utils/helpers/stats.helper.js';
@@ -24,7 +26,6 @@ import {
   insertProduct,
   updateOneProduct,
 } from '../../model/controller/product.controller.js';
-import { deleteCarts, updateOneCart } from '../../model/controller/cart.controller.js';
 import { findOneFile } from '../../model/controller/storage.controller.js';
 import { findOneStore, findStores } from '../../model/controller/store.controller.js';
 import {
@@ -43,10 +44,13 @@ const LIST_PROJECTION = {
   brand: 1,
   price: 1,
   discount: 1,
+  min_order: 1,
   stock: 1,
   stock_status: 1,
   images_id: 1,
   store_id: 1,
+  advertiser_name: 1,
+  contact_phone: 1,
   seller_id: 1,
   rating: 1,
   key_attributes: 1,
@@ -69,7 +73,7 @@ const MAX_CATEGORIES_PER_PRODUCT = 10;
 // ─────────────────────────────────────────────
 export const createProductService = async (data, requester, { duplicate = false } = {}) => {
   const attributeInput = data?.key_attributes;
-  data = deriveContent(data, 'product');
+  data = {...deriveContent(data, 'product'),translations:undefined};
   if (attributeInput !== undefined) data.key_attributes = attributeInput;
   const user = await findOneUser({ _id: requester._id });
 
@@ -100,18 +104,13 @@ export const createProductService = async (data, requester, { duplicate = false 
 
   const requiredFields = [
     'name',
-    'store_id',
     'short_description',
     'description',
-    'production',
     'images_id',
     'price',
-    'stock',
     'visibility',
     'warranty',
     'brand',
-    'dimensions',
-    'weight',
   ];
 
   const isValidProduct = requiredFields.every((field) =>
@@ -155,25 +154,7 @@ export const createProductService = async (data, requester, { duplicate = false 
     validCategoryIds.push(category._id);
   }
 
-  // ─── store_id ───
-  if (
-    !data.store_id ||
-    typeof data.store_id !== 'string' ||
-    data.store_id.length !== 24 ||
-    !ObjectId.isValid(data.store_id)
-  )
-    throw new Error('Invalid store ID', { cause: { code: 400 } });
-
-  const userStore = await findOneStore({ _id: data.store_id });
-
-  if (!userStore) throw new Error('Store not found', { cause: { code: 404 } });
-
-  if (userStore.status !== 'ENABLE')
-    throw new Error('Store has been disabled', { cause: { code: 400 } });
-
-  if (!isAdmin && userStore.user?.toString() !== user._id.toString())
-    throw new Error('No Access', { cause: { code: 403 } });
-
+  const advertiser = normalizeAdvertiser(data);
   if (!isAdmin) {
     if (user.seller_approved_status !== true || user.seller_active_status === 'inactive')
       throw new Error('Seller is not active or not approved', { cause: { code: 403 } });
@@ -228,19 +209,17 @@ export const createProductService = async (data, requester, { duplicate = false 
       cause: { code: 400 },
     });
 
-  if (!data.description || typeof data.description !== 'string')
+  if (!data.description || typeof data.description !== 'string'||!data.description.trim())
     throw new Error('Description is required', { cause: { code: 400 } });
 
   if (data.description.length > 50000)
     throw new Error('Description cannot exceed 50000 characters', { cause: { code: 400 } });
 
-  if (!MarkdownValidator(data.description))
-    throw new Error('Invalid markdown', { cause: { code: 400 } });
 
   if (
-    !Number.isInteger(data.production) ||
+    data.production != null && data.production !== '' && (!Number.isInteger(data.production) ||
     data.production < 1900 ||
-    data.production > new Date().getFullYear()
+    data.production > new Date().getFullYear())
   )
     throw new Error('Production year must be less than or equal to current year', {
       cause: { code: 400 },
@@ -298,7 +277,8 @@ export const createProductService = async (data, requester, { duplicate = false 
       });
   }
 
-  if (!Number.isInteger(data.stock) || data.stock < 0)
+  if (data.min_order!==undefined && (!Number.isSafeInteger(data.min_order)||data.min_order<1)) throw new Error('Minimum order must be a positive integer',{cause:{code:400}});
+  if (data.stock!==undefined && (!Number.isInteger(data.stock) || data.stock < 0))
     throw new Error('Stock must be greater than -1', { cause: { code: 400 } });
 
   if (
@@ -308,8 +288,7 @@ export const createProductService = async (data, requester, { duplicate = false 
   )
     throw new Error(`Visibility must be ${valid_visibility}`, { cause: { code: 400 } });
 
-  if (typeof data.warranty !== 'boolean')
-    throw new Error('Warranty must be boolean', { cause: { code: 400 } });
+  data.warranty = normalizeWarranty(data.warranty);
 
   if (!data.brand || typeof data.brand !== 'string' || !data.brand.trim())
     throw new Error('Brand is required', { cause: { code: 400 } });
@@ -333,6 +312,7 @@ export const createProductService = async (data, requester, { duplicate = false 
     }
   }
 
+  if(data.dimensions!=null){
   if (!data.dimensions || typeof data.dimensions !== 'object' || Array.isArray(data.dimensions))
     throw new Error('Dimensions is required', { cause: { code: 400 } });
 
@@ -366,6 +346,8 @@ export const createProductService = async (data, requester, { duplicate = false 
       cause: { code: 400 },
     });
 
+  }
+  if(data.weight!=null){
   if (!data.weight || typeof data.weight !== 'object' || Array.isArray(data.weight))
     throw new Error('Weight is required', { cause: { code: 400 } });
 
@@ -375,17 +357,18 @@ export const createProductService = async (data, requester, { duplicate = false 
   if (!data.weight.unit || !valid_weight_units.includes(data.weight.unit.toUpperCase()))
     throw new Error(`Weight unit must be ${valid_weight_units}`, { cause: { code: 400 } });
 
+  }
   const newProduct = {
     ...translationCreate(data.translations, 'product'),
     name: data.name.trim(),
-    seller_id: userStore.user,
-    store_id: userStore._id,
+    seller_id: user._id,
+    ...advertiser,
     category_id: validCategoryIds[0], // primary (backward compat)
     category_ids: validCategoryIds, // ⭐ همه‌ی دسته‌ها
     short_description: data.short_description.trim(),
     description: data.description,
     key_attributes: validateAttributes(data.key_attributes),
-    production: data.production,
+    production: data.production === '' || data.production == null ? null : data.production,
     images_id: data.images_id,
     price: {
       currency: data.price.currency.toUpperCase(),
@@ -397,27 +380,16 @@ export const createProductService = async (data, requester, { duplicate = false 
           expirationDate: data.discount.expirationDate,
         }
       : null,
-    stock: data.stock,
-    stock_status: data.stock > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+    min_order: data.min_order ?? 1,
+    stock: data.stock ?? 0,
+    stock_status: 'IN_STOCK',
     status: duplicate ? 'INACTIVE' : 'ACTIVE',
     visibility: duplicate ? 'PRIVATE' : data.visibility.trim().toUpperCase(),
     warranty: data.warranty,
     brand: data.brand.trim(),
     tags: data.tags || [],
-    dimensions: {
-      width: {
-        value: data.dimensions.width.value,
-        unit: data.dimensions.width.unit.toUpperCase(),
-      },
-      height: {
-        value: data.dimensions.height.value,
-        unit: data.dimensions.height.unit.toUpperCase(),
-      },
-    },
-    weight: {
-      value: data.weight.value,
-      unit: data.weight.unit.toUpperCase(),
-    },
+    dimensions: data.dimensions ? {width:{value:data.dimensions.width.value,unit:data.dimensions.width.unit.toUpperCase()},height:{value:data.dimensions.height.value,unit:data.dimensions.height.unit.toUpperCase()}} : null,
+    weight: data.weight ? {value:data.weight.value,unit:data.weight.unit.toUpperCase()} : null,
   };
 
   return await insertProduct(newProduct);
@@ -512,7 +484,7 @@ export const getProductsService = async (filter = {}) => {
     );
   if (warranty !== undefined) {
     const w = warranty === 'true' || warranty === true;
-    products = products.filter((p) => p.warranty === w);
+    products = products.filter((p) => hasWarranty(p.warranty) === w);
   }
   if (tags) {
     const list = Array.isArray(tags) ? tags : [tags];
@@ -542,7 +514,7 @@ export const getProductsService = async (filter = {}) => {
       );
     if (filter.store_discount === 'true') products = products.filter(activeDiscount);
     if (filter.store_in_stock === 'true')
-      products = products.filter((p) => p.stock_status !== 'OUT_OF_STOCK' && Number(p.stock) > 0);
+      products = products.filter((p) => p.min_order != null || (p.stock_status !== 'OUT_OF_STOCK' && Number(p.stock) > 0));
     const effectivePrice = (p) =>
       Number(p.price?.amount || 0) *
       (1 - (activeDiscount(p) ? Number(p.discount.percentage) : 0) / 100);
@@ -672,7 +644,7 @@ export const getProductsPermService = async (sellerId, requester, filter = {}) =
     const matches = [];
     for (const product of products) {
       const owner = await findOneUser({ _id: String(product.seller_id) });
-      const store = await findOneStore({ _id: String(product.store_id) });
+      const store = product.store_id ? await findOneStore({ _id: String(product.store_id) }) : null;
       if (panelSearch([product, owner, store], filter.search)) matches.push(product);
     }
     products = matches;
@@ -702,7 +674,7 @@ export const getProductsPermService = async (sellerId, requester, filter = {}) =
     products = products.filter((p) => p.visibility?.toLowerCase() === visibility.toLowerCase());
   if (warranty !== undefined) {
     const w = warranty === 'true' || warranty === true;
-    products = products.filter((p) => p.warranty === w);
+    products = products.filter((p) => hasWarranty(p.warranty) === w);
   }
   if (tags) {
     const list = Array.isArray(tags) ? tags : [tags];
@@ -891,6 +863,7 @@ export const searchStoresByProductService = async (filter = {}) => {
     price: 1,
     discount: 1,
     stock: 1,
+    min_order: 1,
     stock_status: 1,
     rating: 1,
     key_attributes: 1,
@@ -932,13 +905,13 @@ export const searchStoresByProductService = async (filter = {}) => {
     );
   if (toBool(discount)) products = products.filter((p) => (p.discount?.percentage || 0) > 0);
   if (toBool(in_stock))
-    products = products.filter((p) => p.stock_status === 'IN_STOCK' && (p.stock ?? 1) > 0);
+    products = products.filter((p) => p.min_order != null || (p.stock_status === 'IN_STOCK' && (p.stock ?? 1) > 0));
   if (stock_status)
     products = products.filter(
       (p) => p.stock_status?.toLowerCase() === String(stock_status).toLowerCase(),
     );
   if (warranty !== undefined && warranty !== '')
-    products = products.filter((p) => Boolean(p.warranty) === toBool(warranty));
+    products = products.filter((p) => hasWarranty(p.warranty) === toBool(warranty));
   if (min_price) products = products.filter((p) => p.price?.amount >= Number(min_price));
   if (max_price) products = products.filter((p) => p.price?.amount <= Number(max_price));
   if (min_production) products = products.filter((p) => p.production >= Number(min_production));
@@ -974,82 +947,14 @@ export const searchStoresByProductService = async (filter = {}) => {
 
   if (products.length === 0 && hasProductFilter) return empty();
 
-  // ─── فروشگاه‌های فعال ───
-  // با فیلتر: فقط فروشگاه‌هایی که کالای مطابق دارند. بدون هیچ فیلتر: همه‌ی فروشگاه‌های فعال
-  let stores;
-  if (hasProductFilter) {
-    const storeIds = [
-      ...new Set(products.map((p) => String(p.store_id)).filter((id) => ObjectId.isValid(id))),
-    ];
-    stores = await findStores({ _id: { $in: storeIds.map((id) => new ObjectId(id)) } });
-  } else {
-    stores = await findStores({ status: 'ENABLE' });
-  }
-  let enabledStores = stores.filter((s) => s.status === 'ENABLE');
-  if (enabledStores.length === 0) return empty();
-
-  // ─── اطلاعات عمومی فروشنده (اعتماد/فعال‌بودن) ───
-  const owners = await findUsersByIds(
-    enabledStores.map((s) => s.user),
-    {
-      _id: 1,
-      firstname: 1,
-      lastname: 1,
-      username: 1,
-      seller_trust: 1,
-      seller_active_status: 1,
-      seller_approved_status: 1,
-      create_at: 1,
-    },
-  );
-  const ownerMap = new Map(owners.map((u) => [String(u._id), u]));
-
-  enabledStores = enabledStores.filter((s) => {
-    const owner = ownerMap.get(String(s.user));
-    return !(owner && String(owner.seller_active_status || '').toLowerCase() === 'inactive');
-  });
-  if (enabledStores.length === 0) return empty();
-
-  if (toBool(verified))
-    enabledStores = enabledStores.filter(
-      (s) => ownerMap.get(String(s.user))?.seller_trust === true,
-    );
-
-  // ─── گروه‌بندی کالاها به تفکیک فروشگاه ───
-  const productsByStore = new Map();
-  for (const p of products) {
-    const sid = String(p.store_id);
-    if (!productsByStore.has(sid)) productsByStore.set(sid, []);
-    productsByStore.get(sid).push(p);
-  }
-
-  let result = enabledStores.map((s) => {
-    const list = productsByStore.get(String(s._id)) || [];
-    const prices = list.map(effectivePrice).filter((x) => x !== null);
-    const owner = ownerMap.get(String(s.user));
-    return {
-      ...s,
-      seller: owner
-        ? {
-            _id: owner._id,
-            firstname: fieldDocument(owner).firstname ?? null,
-            lastname: fieldDocument(owner).lastname ?? null,
-            seller_trust: owner.seller_trust === true,
-            seller_active_status: owner.seller_active_status ?? null,
-            seller_approved_status: owner.seller_approved_status ?? null,
-            member_since: owner.create_at ?? null,
-          }
-        : null,
-      matched_count: list.length,
-      min_price: prices.length ? Math.min(...prices) : null,
-      max_price: prices.length ? Math.max(...prices) : null,
-      in_stock_count: list.filter((p) => p.stock_status === 'IN_STOCK').length,
-      has_discount: list.some((p) => (p.discount?.percentage || 0) > 0),
-      matched_products: list
-        .slice()
-        .sort((a, b) => (effectivePrice(a) ?? Infinity) - (effectivePrice(b) ?? Infinity))
-        .slice(0, perStore),
-    };
+  const ids=[...new Set(products.map(p=>String(p.seller_id)).filter(id=>ObjectId.isValid(id)))];
+  const owners=await findUsersByIds(ids, {_id:1,firstname:1,lastname:1,seller_trust:1,seller_active_status:1,seller_approved_status:1,is_seller:1,role:1});
+  const productsByStore=new Map();
+  for(const p of products){const id=String(p.seller_id);if(!productsByStore.has(id))productsByStore.set(id,[]);productsByStore.get(id).push(p);}
+  let result=owners.filter(o=>(o.is_seller || ['seller','admin','root'].includes(o.role)) && String(o.seller_active_status||'active').toLowerCase()!=='inactive' && (!toBool(verified)||o.seller_trust===true)).map(owner=>{
+    const list=productsByStore.get(String(owner._id))||[], prices=list.map(effectivePrice).filter(x=>x!==null);
+    const names=fieldDocument(owner); const name=Object.fromEntries(['en','fa','ar','tr'].map(code=>[code,[names.firstname?.[code],names.lastname?.[code]].filter(Boolean).join(' ')]));
+    return {_id:owner._id,name,seller:{_id:owner._id,firstname:names.firstname,lastname:names.lastname,seller_trust:owner.seller_trust===true},matched_count:list.length,min_price:prices.length?Math.min(...prices):null,max_price:prices.length?Math.max(...prices):null,display_currency:'USD',in_stock_count:list.filter(p=>p.stock>0).length,has_discount:list.some(p=>p.discount?.percentage>0 && (!p.discount.expirationDate || new Date(p.discount.expirationDate)>new Date())),matched_products:list.slice(0,perStore)};
   });
 
   const minProducts = Number(min_products) || 0;
@@ -1108,7 +1013,7 @@ export const searchStoresByProductService = async (filter = {}) => {
 // ─────────────────────────────────────────────
 export const updateProductService = async (id, data, requester) => {
   const attributeInput = data?.key_attributes;
-  data = deriveContent(data, 'product');
+  data = {...deriveContent(data, 'product'),translations:undefined};
   if (attributeInput !== undefined) data.key_attributes = attributeInput;
   if (!id || typeof id !== 'string' || id.length !== 24 || !ObjectId.isValid(id))
     throw new Error('Invalid product id', { cause: { code: 400 } });
@@ -1211,12 +1116,10 @@ export const updateProductService = async (id, data, requester) => {
         cause: { code: 400 },
       });
 
-    if (!MarkdownValidator(data.description))
-      throw new Error('Invalid markdown', { cause: { code: 400 } });
   }
 
   if (
-    data.production !== undefined &&
+    data.production !== undefined && data.production !== null && data.production !== '' &&
     (!Number.isInteger(data.production) ||
       data.production < 1900 ||
       data.production > new Date().getFullYear())
@@ -1286,6 +1189,7 @@ export const updateProductService = async (id, data, requester) => {
       });
   }
 
+  if(data.stock!==undefined||data.stock_status!==undefined){
   if (data.stock !== undefined && (!Number.isInteger(data.stock) || data.stock < 0))
     throw new Error('Stock must be greater than -1', { cause: { code: 400 } });
 
@@ -1326,6 +1230,8 @@ export const updateProductService = async (id, data, requester) => {
   if (data.stock > 0 && data.stock_status === undefined && product.stock_status === 'OUT_OF_STOCK')
     data.stock_status = 'IN_STOCK';
 
+  }
+
   if (
     data.status !== undefined &&
     (typeof data.status !== 'string' || !valid_status.includes(data.status.toLowerCase()))
@@ -1339,8 +1245,7 @@ export const updateProductService = async (id, data, requester) => {
   )
     throw new Error(`Visibility must be ${valid_visibility}`, { cause: { code: 400 } });
 
-  if (data.warranty !== undefined && typeof data.warranty !== 'boolean')
-    throw new Error('Warranty must be boolean', { cause: { code: 400 } });
+  if (data.warranty !== undefined) data.warranty = normalizeWarranty(data.warranty);
 
   if (data.brand !== undefined) {
     if (typeof data.brand !== 'string' || !data.brand.trim())
@@ -1415,7 +1320,10 @@ export const updateProductService = async (id, data, requester) => {
   if (data.store_id !== undefined && String(data.store_id) !== String(product.store_id)) {
     throw new Error('Product store cannot be changed', { cause: { code: 400 } });
   }
+  if(data.min_order!==undefined&&(!Number.isSafeInteger(data.min_order)||data.min_order<1))throw new Error('Minimum order must be a positive integer',{cause:{code:400}});
+  const advertiserPatch = normalizeAdvertiser(data, true);
   const updatedProduct = {
+    ...advertiserPatch,
     ...translationPatch(data.translations, 'product'),
     name: data.name !== undefined ? data.name.trim() : product.name,
 
@@ -1432,7 +1340,7 @@ export const updateProductService = async (id, data, requester) => {
       data.key_attributes !== undefined
         ? validateAttributes(data.key_attributes)
         : product.key_attributes || [],
-    production: data.production !== undefined ? data.production : product.production,
+    production: data.production !== undefined ? (data.production === '' ? null : data.production) : product.production,
     images_id: data.images_id !== undefined ? data.images_id : product.images_id,
     price: {
       currency: data.price?.currency ? data.price.currency.toUpperCase() : product.price.currency,
@@ -1447,6 +1355,7 @@ export const updateProductService = async (id, data, requester) => {
               expirationDate: data.discount.expirationDate,
             }
         : product.discount,
+    min_order: data.min_order !== undefined ? data.min_order : (product.min_order ?? 1),
     stock: data.stock !== undefined ? data.stock : product.stock,
     stock_status:
       data.stock_status !== undefined ? data.stock_status.toUpperCase() : product.stock_status,
@@ -1536,22 +1445,17 @@ export const duplicateProductService = async (id, requester) => {
     'short_description',
     'description',
     'tags',
-    'production',
     'price',
     'warranty',
     'dimensions',
     'weight',
     'key_attributes',
+    'min_order',
   ])
     if (content[field] !== undefined) data[field] = structuredClone(content[field]);
 
-  /* ابعاد/وزن ناقص در داده‌های قدیمی نباید کل تکثیر را بشکنند */
-  if (
-    !Number.isFinite(data.dimensions?.width?.value) ||
-    !Number.isFinite(data.dimensions?.height?.value)
-  )
-    data.dimensions = { width: { value: 10, unit: 'CM' }, height: { value: 10, unit: 'CM' } };
-  if (!Number.isFinite(data.weight?.value)) data.weight = { value: 200, unit: 'G' };
+  if(!data.dimensions?.width?.value||!data.dimensions?.height?.value)delete data.dimensions;
+  if(!data.weight?.value)delete data.weight;
 
   /* تخفیفِ هنوز معتبر هم همراه نسخه‌ی کپی می‌آید (تخفیف منقضی نادیده گرفته می‌شود) */
   const sourceDiscount = source.discount;
@@ -1566,7 +1470,9 @@ export const duplicateProductService = async (id, requester) => {
       expirationDate: new Date(sourceDiscount.expirationDate).toISOString(),
     };
 
-  data.store_id = String(source.store_id);
+  delete data.store_id;
+  data.advertiser_name = source.advertiser_name;
+  data.contact_phone = source.contact_phone;
   data.category_ids = (source.category_ids || [source.category_id]).filter(Boolean).map(String);
   data.images_id = (source.images_id || []).filter(Boolean).map(String);
   data.stock = 0;

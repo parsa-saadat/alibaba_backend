@@ -108,24 +108,6 @@ export function createRateService({ fetcher = fetch, now = Date.now, env = proce
   };
 }
 export const getRates = createRateService();
-export async function rialSnapshot(price) {
-  if (!price || !Number.isFinite(price.amount) || price.amount <= 0)
-    throw new Error('Invalid payment price', { cause: { code: 400 } });
-  price = {
-    ...price,
-    currency: String(price.currency || '')
-      .trim()
-      .toUpperCase(),
-  };
-  if (!supportedCurrencies.includes(price.currency))
-    throw new Error('Unsupported payment currency', { cause: { code: 400 } });
-  if (!Number.isSafeInteger(Math.round(price.amount * (price.currency === 'IRT' ? 10 : 1))))
-    throw new Error('Payment amount exceeds supported range', { cause: { code: 400 } });
-  if (price.currency === 'IRR') return { amount: Math.round(price.amount), quote: null };
-  if (price.currency === 'IRT') return { amount: Math.round(price.amount * 10), quote: null };
-  const quote = await getRates();
-  return { amount: convert(price.amount, price.currency, 'IRR', quote), quote };
-}
 export function displayCurrency(locale) {
   return { fa: 'IRT', en: 'USD', ar: 'AED', tr: 'TRY' }[locale] || 'USD';
 }

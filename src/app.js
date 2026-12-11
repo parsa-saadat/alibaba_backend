@@ -1,21 +1,32 @@
-import { domainDocument } from './utils/helpers/content-fields.helper.js';
-import fxRoutes from './routes/fx/fx.route.js';
-import './config/environment.js';
-import currencyFilter from './middleware/fx/currency.middleware.js';
-import i18nMiddleware from './middleware/i18n/i18n.middleware.js';
-import { languages, defaultLanguage } from './utils/helpers/localization.helper.js';
 import { config } from 'dotenv';
-import express from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
+import { fileURLToPath } from 'node:url';
 
-import routes from './routes/index.js';
-import morganMiddleware from './middleware/log/morgan.middleware.js';
-import corsOptions from './config/cros.config.js';
-import createLimiter from './middleware/safety/ratelimiter.middleware.js';
-import { attachChatGateway } from './module/chat/chat.gateway.js';
+// Resolve backend/.env relative to this file, never the shell working directory.
+const envPath = fileURLToPath(new URL('../.env', import.meta.url));
+config({ path: envPath, quiet: true });
+const { validateEnvironment } = await import('./config/environment.js');
+const configurationErrors = validateEnvironment();
+if (configurationErrors.length) {
+  console.error(`Startup configuration error. Config file: ${envPath}`);
+  for (const error of configurationErrors) console.error(`- ${error}`);
+  process.exit(1);
+}
 
-config();
+// Load application dependencies only after environment initialization and validation.
+const { domainDocument } = await import('./utils/helpers/content-fields.helper.js');
+const { default: fxRoutes } = await import('./routes/fx/fx.route.js');
+const { default: currencyFilter } = await import('./middleware/fx/currency.middleware.js');
+const { default: i18nMiddleware } = await import('./middleware/i18n/i18n.middleware.js');
+const { languages, defaultLanguage } = await import('./utils/helpers/localization.helper.js');
+const { default: express } = await import('express');
+const { default: cors } = await import('cors');
+const { default: helmet } = await import('helmet');
+
+const { default: routes } = await import('./routes/index.js');
+const { default: corsOptions } = await import('./config/cros.config.js');
+const { default: createLimiter } = await import('./middleware/safety/ratelimiter.middleware.js');
+const { attachChatGateway } = await import('./module/chat/chat.gateway.js');
+
 
 const app = express();
 const rateLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 200 });
@@ -39,8 +50,6 @@ app.use((req, res, next) => {
 app.use(helmet());
 
 app.use(cors(corsOptions));
-
-app.use(morganMiddleware);
 
 app.get('/health', (req, res) =>
   res.json({ body: { database: 'connected' }, success: true, status: 200 }),

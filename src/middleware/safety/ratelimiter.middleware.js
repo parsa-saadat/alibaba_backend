@@ -27,7 +27,7 @@ function createLimiter(optionsOrWindowMs, maxArg) {
 
     keyGenerator: (req) => {
       const ip = req.ip ? ipKeyGenerator(req.ip) : 'unknown';
-      return `${ip}-${req.originalUrl}`;
+      return `${ip}-${req.path}`;
     },
 
     handler: (req, res) => {

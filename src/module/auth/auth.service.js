@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import { findOneUser, insertUser, updateOneUser } from '../../model/controller/user.controller.js';
 import { validateIRPhoneSyntax } from '../../utils/validators/phone.validator.js';
 
-// import { sendSms } from '../../utils/sendSms.js';
+import { sendSms } from './sms.js';
 
 // Generate OTP
 const generateOTP = () => {
@@ -28,7 +28,7 @@ const compareOTP = (code, hashedCode) => {
 export const sendLoginCodeService = async (data) => {
   let { phone } = data;
 
-  if (phone.startsWith('0')) phone = `+98${phone.slice(1)}`;
+  if (typeof phone === 'string' && phone.startsWith('0')) phone = `+98${phone.slice(1)}`;
 
   if (!phone || !validateIRPhoneSyntax(phone))
     throw new Error('Invalid phone number', { cause: { code: 400 } });
@@ -54,7 +54,7 @@ export const sendLoginCodeService = async (data) => {
   const sentAt = new Date();
   const expiresAt = new Date(sentAt.getTime() + 5 * 60 * 1000);
 
-  console.log(user);
+
 
   // Save authentication data
   await updateOneUser(
@@ -67,34 +67,18 @@ export const sendLoginCodeService = async (data) => {
     },
   );
 
-  if (process.env.STATUS == 'DEV') {
-    console.log(code);
-    return code;
-  }
+  if (process.env.STATUS === 'DEV') return code;
+  try { await sendSms(phone,code); }
+  catch(error){await updateOneUser({_id:user._id},{'auth.code_hash':null,'auth.login.sent_at':null,'auth.login.expires_at':null});throw error;}
 
-  // // Send SMS
-  // try {
-  //   await sendSms(phone, code);
-  // } catch (error) {
-  //   await updateOneUser(
-  //     { _id: user._id },
-  //     {
-  //       'auth.code_hash': null,
-  //       'auth.login.sent_at': null,
-  //       'auth.login.expires_at': null,
-  //     },
-  //   );
-  // throw error;
-  // }
-
-  return true;
+  return null;
 };
 
 // Verify Login Code
 export const verifyLoginCodeService = async (data) => {
   let { phone, code } = data;
 
-  if (phone.startsWith('0')) phone = `+98${phone.slice(1)}`;
+  if (typeof phone === 'string' && phone.startsWith('0')) phone = `+98${phone.slice(1)}`;
 
   if (!phone || !validateIRPhoneSyntax(phone))
     throw new Error('Invalid phone number', { cause: { code: 400 } });

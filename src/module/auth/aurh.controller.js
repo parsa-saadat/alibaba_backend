@@ -20,6 +20,7 @@ export const sendCodeController = async (req, res) => {
       body: null,
       status: e.cause?.code || 500,
       message: e.message,
+      ...(e.cause?.code===503 ? {error_code:"SMS_UNAVAILABLE"}:{}),
       success: false,
     });
   }

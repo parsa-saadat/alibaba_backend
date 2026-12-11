@@ -23,7 +23,8 @@ router.post('/product', authenticateToken, createProductController);
 
 router.get('/product', getProductsController);
 
-router.get('/product/stores', searchStoresByProductController);
+router.get('/product/sellers', searchStoresByProductController);
+router.get('/product/stores', searchStoresByProductController); // read-only compatibility alias
 
 router.get('/product/:id', getProductController);
 

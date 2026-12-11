@@ -64,7 +64,11 @@ export default function i18nMiddleware(req, res, next) {
             result.success === true,
           );
           // Preserve validation details for clients; hide internal failures in every language.
-          if (res.statusCode === 503) {
+          if(res.statusCode===503 && result.error_code==='AUTH_UNAVAILABLE'){
+            result.message = {en:'Authentication service unavailable. Please try again.',fa:'سرویس احراز هویت در دسترس نیست؛ دوباره تلاش کنید.',ar:'خدمة المصادقة غير متاحة. حاول مجدداً.',tr:'Kimlik doğrulama hizmeti kullanılamıyor. Tekrar deneyin.'}[req.locale] || 'Authentication service unavailable.';
+          } else if(res.statusCode===503 && result.error_code==='SMS_UNAVAILABLE'){
+            result.message = {en:'SMS service unavailable. Please contact support.',fa:'سرویس پیامک در دسترس نیست؛ با پشتیبانی تماس بگیرید.',ar:'خدمة الرسائل غير متاحة. تواصل مع الدعم.',tr:'SMS hizmeti kullanılamıyor. Destekle iletişime geçin.'}[req.locale] || 'SMS service unavailable.';
+          } else if (res.statusCode === 503) {
             result.message = translateMessage(
               'Exchange rates temporarily unavailable',
               req.locale,

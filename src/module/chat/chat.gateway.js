@@ -1,3 +1,4 @@
+import {tokenValue} from '../../middleware/authentication.middleware.js';
 import { WebSocketServer } from 'ws';
 import { ObjectId } from 'mongodb';
 import jwt from 'jsonwebtoken';
@@ -144,9 +145,9 @@ export function attachChatGateway(httpServer) {
     let actor = null;
     try {
       const url = new URL(request.url, 'http://localhost');
-      const token = url.searchParams.get('token') || request.headers.authorization || '';
+      const token = tokenValue(url.searchParams.get('token') || request.headers.authorization || '');
       if (!token) throw new Error('missing token');
-      const claims = jwt.verify(token, process.env.JWT_SECRET);
+      const claims = jwt.verify(token, process.env.JWT_SECRET,{algorithms:['HS256']});
       if (!claims?._id) throw new Error('malformed token');
       /* نقش/وجود از دیتابیس بازخوانی می‌شود؛ ادعای خام توکن معتبر نیست */
       actor = await db.collection('users').findOne({ _id: new ObjectId(String(claims._id)) });

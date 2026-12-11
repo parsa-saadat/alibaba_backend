@@ -6,7 +6,7 @@ export function validateEnvironment(env = process.env) {
   const errors = [];
   if (!env.MONGO_URI?.trim())
     errors.push(
-      'MONGO_URI is missing. Run npm run setup, then set your MongoDB connection string in backend/.env.',
+      'MONGO_URI is missing. Set your MongoDB connection string in backend/.env.',
     );
   else if (!/^mongodb(?:\+srv)?:\/\//.test(env.MONGO_URI.trim()))
     errors.push('MONGO_URI must start with mongodb:// or mongodb+srv://.');

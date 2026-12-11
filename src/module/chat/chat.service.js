@@ -242,27 +242,9 @@ export async function openConversationService(data = {}, actor) {
       throw chatError('Product not found', 404);
   }
 
-  let resolvedStore = storeId ? new ObjectId(storeId) : null;
-  if (product?.store_id) resolvedStore = new ObjectId(String(product.store_id));
-  if (!resolvedStore) {
-    // گفتگو بدون محصول: به فروشگاه فعال همین فروشنده برگرد
-    const store = await db
-      .collection('stores')
-      .findOne({ user: sellerId, status: 'ENABLE' }, { sort: { _id: 1 } });
-    resolvedStore = store?._id || null;
-  }
+  const resolvedStore = null;
   if (product?.seller_id && String(product.seller_id) !== String(sellerId))
-    throw chatError('Product does not belong to this seller', 400);
-  if (product?.store_id) {
-    const productStore = await db.collection('stores').findOne({ _id: new ObjectId(String(product.store_id)) });
-    if (!productStore || String(productStore.user) !== String(sellerId))
-      throw chatError('Product store does not belong to this seller', 400);
-  }
-  if (storeId) {
-    const store = await db.collection('stores').findOne({ _id: new ObjectId(storeId) });
-    if (!store || String(store.user) !== String(sellerId))
-      throw chatError('Store does not belong to this seller', 400);
-  }
+    throw chatError('Product does not belong to this seller',400);
 
   await ensureIndexes();
   const conversations = db.collection('chat_conversations');

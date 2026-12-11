@@ -4,7 +4,6 @@ import { statsActor } from '../../utils/helpers/stats.helper.js';
 import { userStats } from '../../model/controller/user.controller.js';
 import { fieldDocument } from '../../utils/helpers/content-fields.helper.js';
 import { deleteAddress } from '../../model/controller/address.controller.js';
-import { deleteCarts } from '../../model/controller/cart.controller.js';
 import {
   deleteOneUser,
   findOneUser,
@@ -121,7 +120,6 @@ export const deleteUserService = async (id, requester) => {
 
   await deleteAddress({ user: id });
 
-  await deleteCarts({ user_id: id });
 
   await deleteOneUser({ _id: id });
 

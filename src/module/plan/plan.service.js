@@ -18,7 +18,7 @@ import {
   updateOnePlan,
 } from '../../model/controller/plan.controller.js';
 
-const featureFields = ['max_products', 'max_shops', 'max_images_per_product'];
+const featureFields = ['max_products', 'max_images_per_product'];
 
 export const createPlanService = async (data, requester) => {
   data = deriveContent(data, 'plan');
@@ -129,7 +129,6 @@ export const createPlanService = async (data, requester) => {
       : null,
     features: {
       max_products: data.features.max_products,
-      max_shops: data.features.max_shops,
       max_images_per_product: data.features.max_images_per_product,
     },
   };
@@ -326,7 +325,6 @@ export const updatePlanService = async (id, data, requester) => {
 
     newPlan.features = {
       max_products: data.features.max_products,
-      max_shops: data.features.max_shops,
       max_images_per_product: data.features.max_images_per_product,
     };
   }

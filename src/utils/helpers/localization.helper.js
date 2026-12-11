@@ -7,9 +7,9 @@ export const languages = (process.env.SUPPORTED_LANGS || 'en,fa,ar,tr')
   .filter((l) => ['en', 'fa', 'ar', 'tr'].includes(l));
 export const defaultLanguage = languages.includes(process.env.DEFAULT_LANG)
   ? process.env.DEFAULT_LANG
-  : languages.includes('en')
-    ? 'en'
-    : languages[0] || 'en';
+  : languages.includes('fa')
+    ? 'fa'
+    : languages[0] || 'fa';
 export const schemas = {
   product: { brand: 100, name: 200, short_description: 500, description: 50000, tags: 20 },
   category: { name: 100 },
@@ -55,7 +55,7 @@ export function translationPatch(value, type) {
       if (
         field === 'description' &&
         type === 'product' &&
-        (typeof text !== 'string' || !MarkdownValidator(text))
+        (typeof text !== 'string' || !text.trim())
       )
         fail();
       if (typeof text !== 'string' || !text.trim() || text.length > max) fail();
@@ -75,7 +75,14 @@ export function translationCreate(value, type) {
   }
   return { translations };
 }
+export function fixedProductContent(value) {
+ const choose=v=>{if(Array.isArray(v))return v.map(choose);if(!plain(v))return v;if(languageMap(v))return contentValue(v,'en');return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,k==='translations'?x:choose(x)]));};
+ const out=choose(value);
+ for(const field of ['name','brand','description','short_description','tags']) if(Object.hasOwn(value,field)) out[field]=choose(value[field]);
+ return out;
+}
 export function localize(value, lang) {
+  if (plain(value) && ((value.price && value.seller_id && value.name!==undefined)||(value.kind==='product' && value.product_id))) return fixedProductContent(value);
   if (Array.isArray(value)) return value.map((v) => localize(v, lang));
   if (!plain(value)) return value;
   if (languageMap(value)) return contentValue(value, lang);

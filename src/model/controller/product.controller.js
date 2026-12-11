@@ -117,8 +117,8 @@ export const productStats = async (scope = {}) => {
     {},
     { status: { $in: ['ACTIVE', 'active'] } },
     { status: { $in: ['INACTIVE', 'inactive'] } },
-    { stock: { $lte: 3 } },
-    { $or: [{ stock: { $lte: 0 } }, { stock_status: 'OUT_OF_STOCK' }] },
+    {min_order:{$exists:false}, stock: { $lte: 3 } },
+    {min_order:{$exists:false}, $or: [{ stock: { $lte: 0 } }, { stock_status: 'OUT_OF_STOCK' }] },
   ];
   const values = await Promise.all(
     filters.map((filter) => collection.countDocuments({ $and: [scope, filter] })),
