@@ -1,3 +1,4 @@
+import { sortCatalog } from './catalog-order.core.js';
 import { normalizeAdvertiser } from './advertiser.core.js';
 import { normalizeWarranty, hasWarranty } from './warranty.core.js';
 import { validateAttributes } from './attributes.core.js';
@@ -38,6 +39,8 @@ import { MarkdownValidator } from '../../utils/validators/markdown.validator.js'
 
 // ─── Projections ───
 const LIST_PROJECTION = {
+  create_at: 1,
+  created_at: 1,
   _id: 1,
   name: 1,
   tags: 1,
@@ -449,7 +452,7 @@ export const getProductsService = async (filter = {}) => {
     }
   }
 
-  const isDesc = desc === 'true' || desc === true;
+  const isDesc = desc !== 'false' && desc !== false;
 
   let products = await findProducts(
     {
@@ -530,6 +533,7 @@ export const getProductsService = async (filter = {}) => {
     if (compare)
       products.sort((a, b) => compare(a, b) || String(b._id).localeCompare(String(a._id)));
   }
+  sortCatalog(products, filter.sort || filter.store_sort || 'newest');
   const total = products.length;
   const totalPages = Math.ceil(total / limit);
   const start = (page - 1) * limit;
@@ -636,7 +640,7 @@ export const getProductsPermService = async (sellerId, requester, filter = {}) =
     }
   }
 
-  const isDesc = desc === 'true' || desc === true;
+  const isDesc = desc !== 'false' && desc !== false;
 
   let products = await findProducts({}, isDesc, PERM_PROJECTION);
 
@@ -854,6 +858,8 @@ export const searchStoresByProductService = async (filter = {}) => {
   }
 
   let products = await findProducts({ status: 'ACTIVE', visibility: 'PUBLIC' }, false, {
+    advertiser_name: 1,
+    contact_phone: 1,
     _id: 1,
     name: 1,
     brand: 1,
@@ -874,6 +880,7 @@ export const searchStoresByProductService = async (filter = {}) => {
     warranty: 1,
     create_at: 1,
   });
+  sortCatalog(products);
 
   products = products.filter((p) => {
     const hay =
@@ -1321,7 +1328,7 @@ export const updateProductService = async (id, data, requester) => {
     throw new Error('Product store cannot be changed', { cause: { code: 400 } });
   }
   if(data.min_order!==undefined&&(!Number.isSafeInteger(data.min_order)||data.min_order<1))throw new Error('Minimum order must be a positive integer',{cause:{code:400}});
-  const advertiserPatch = normalizeAdvertiser(data, true);
+  const advertiserPatch = normalizeAdvertiser({...data,contact_phone:data.contact_phone??product.contact_phone??''}, true);
   const updatedProduct = {
     ...advertiserPatch,
     ...translationPatch(data.translations, 'product'),
